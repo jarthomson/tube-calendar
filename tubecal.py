@@ -82,14 +82,18 @@ def events_from_api(payload: list[dict]) -> list[Event]:
                       or (status.get("disruption") or {}).get("description")
                       or status.get("statusSeverityDescription", "Disruption")).strip()
             category = classify(status, reason)
+            if category == "Disruption":  # live delays, not planned: skip
+                continue
             severity = status.get("statusSeverityDescription", "Disruption")
             for period in status.get("validityPeriods", []):
                 start = parse_tfl_time(period["fromDate"])
                 end = parse_tfl_time(period["toDate"])
                 if end <= start:
                     continue
-                emoji = "🪧" if category == "Strike" else "🚧"
-                summary = f"{emoji} {line_name}: {severity}"
+                if category == "Strike":
+                    summary = f"🪧 Tube strike ({line_name}: {severity})"
+                else:
+                    summary = f"🚧 {line_name}: {severity}"
                 key = f"{line_name}|{start.isoformat()}|{end.isoformat()}|{reason}"
                 uid = hashlib.sha1(key.encode()).hexdigest()[:20] + "@tube-calendar"
                 events[uid] = Event(uid, start, end, summary, reason, category)
