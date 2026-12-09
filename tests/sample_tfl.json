@@ -1,0 +1,31 @@
+[
+  {
+    "id": "central",
+    "name": "Central",
+    "lineStatuses": [
+      {
+        "statusSeverity": 4,
+        "statusSeverityDescription": "Planned Closure",
+        "reason": "Central Line: Saturday 12 and Sunday 13 December, no service between Leytonstone and Epping. Replacement buses operate.",
+        "validityPeriods": [
+          {"fromDate": "2026-12-12T00:00:00Z", "toDate": "2026-12-14T05:00:00Z", "isNow": false}
+        ],
+        "disruption": {"category": "PlannedWork", "description": "No service Leytonstone to Epping."}
+      },
+      {
+        "statusSeverity": 6,
+        "statusSeverityDescription": "Severe Delays",
+        "reason": "Central Line: Due to strike action, severe disruption is expected from 12:00 Thursday 17 December.",
+        "validityPeriods": [
+          {"fromDate": "2026-12-17T12:00:00Z", "toDate": "2026-12-18T11:59:00Z", "isNow": false}
+        ],
+        "disruption": {"category": "RealTime", "description": "Strike"}
+      },
+      {
+        "statusSeverity": 10,
+        "statusSeverityDescription": "Good Service",
+        "validityPeriods": []
+      }
+    ]
+  }
+]
