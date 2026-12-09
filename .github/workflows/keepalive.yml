@@ -1,0 +1,26 @@
+name: Keep schedule alive
+
+# GitHub pauses scheduled workflows in public repos after 60 days without
+# commits. This makes a tiny commit once a month so that never happens.
+
+on:
+  schedule:
+    - cron: "41 3 1 * *"   # 03:41 UTC on the 1st of each month
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Commit heartbeat
+        run: |
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > .keepalive
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add .keepalive
+          git commit -m "Keepalive: $(date -u +%Y-%m-%d)"
+          git push

@@ -27,6 +27,11 @@ Edit `strikes.json` on GitHub (pencil icon) and commit. Times are London time.
 
 If TfL also lists a strike in its API, the manual entry is dropped automatically, so there are no duplicates.
 
+## Keeping the schedule running
+
+GitHub pauses scheduled jobs in public repos after 60 days without commits.
+`keepalive.yml` makes a one-line commit to `.keepalive` on the 1st of each month to prevent that.
+
 ## Other lines
 
 Change `TUBE_LINES` in `.github/workflows/build.yml`, e.g. `central,elizabeth,district`.
