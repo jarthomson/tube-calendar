@@ -15,7 +15,7 @@ jobs:
   keepalive:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Commit heartbeat
         run: |
           date -u +"%Y-%m-%dT%H:%M:%SZ" > .keepalive
