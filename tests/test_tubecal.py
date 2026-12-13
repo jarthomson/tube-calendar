@@ -46,6 +46,17 @@ class TubeCalTests(unittest.TestCase):
         for line in ics.split("\r\n"):
             self.assertLessEqual(len(line.encode()), 75)
 
+    def test_month_summaries(self):
+        events = tubecal.merge(tubecal.events_from_api(SAMPLE),
+                               tubecal.events_from_strikes_file(ROOT / "strikes.json"))
+        now = datetime(2026, 12, 9, tzinfo=timezone.utc)
+        sums = tubecal.month_summaries(events, now, datetime(2027, 2, 7, tzinfo=timezone.utc))
+        self.assertEqual([s.start.month for s in sums], [12, 1, 2])
+        self.assertIn("1 closure, 2 strikes", sums[0].summary)
+        self.assertIn("more may be added", sums[2].description)
+        ics = tubecal.to_ics(sums, "T", now)
+        self.assertIn("DTSTART;VALUE=DATE:20261201", ics)
+
 
 if __name__ == "__main__":
     unittest.main()
