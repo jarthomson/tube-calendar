@@ -136,45 +136,65 @@ def _when(e: Event) -> str:
     return f"{s:%a %d %b %H:%M} to {t:%a %d %b %H:%M}"
 
 
-def month_summaries(events: list[Event], now: datetime, works_until: datetime) -> list[Event]:
-    """One all-day event on the 1st of each month listing that month's events."""
+def _html(text: str) -> str:
+    return (text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+
+
+def summary_html(events: list[Event], now: datetime, works_until: datetime) -> str:
+    """A simple page listing this month and next, in date order."""
     today = now.astimezone(LONDON).date()
-    months: dict[tuple[int, int], list[Event]] = {}
-    for e in events:
-        if e.category == "Summary":
-            continue
-        d = e.start.astimezone(LONDON).date()
-        months.setdefault((d.year, d.month), []).append(e)
-    months.setdefault((today.year, today.month), [])
-
-    out = []
-    for (y, m), items in sorted(months.items()):
-        items.sort(key=lambda e: e.start)
-        works = [e for e in items if e.category == "Engineering works"]
-        strikes = [e for e in items if e.category == "Strike"]
+    this_m = (today.year, today.month)
+    next_m = (today.year + (today.month == 12), today.month % 12 + 1)
+    sections = []
+    for (y, m) in (this_m, next_m):
         first = datetime(y, m, 1, tzinfo=LONDON)
-        label = f"{first:%B}"
-        bits = []
-        if works:
-            bits.append(f"{len(works)} closure{'s' if len(works) != 1 else ''}")
-        if strikes:
-            bits.append(f"{len(strikes)} strike{'s' if len(strikes) != 1 else ''}")
-        headline = ", ".join(bits) or "nothing planned so far"
-
-        lines = []
-        if (y, m) == (today.year, today.month):
-            lines.append(f"From {today:%d %b} onward:")
-        for e in items:
-            kind = "STRIKE" if e.category == "Strike" else "Works"
-            lines.append(f"- {_when(e)}  {kind}: {e.description.splitlines()[0]}")
         nxt = datetime(y + (m == 12), m % 12 + 1, 1, tzinfo=LONDON)
+        items = sorted((e for e in events
+                        if e.start.astimezone(LONDON).date().replace(day=1) == first.date()
+                        and e.end.astimezone(LONDON).date() >= today),
+                       key=lambda e: e.start)
+        works = sum(e.category == "Engineering works" for e in items)
+        strikes = sum(e.category == "Strike" for e in items)
+        rows = []
+        for e in items:
+            strike = e.category == "Strike"
+            tag = '<span class="tag strike">Strike</span>' if strike else '<span class="tag works">Works</span>'
+            rows.append(f"<li class=\"{'s' if strike else 'w'}\"><div class=\"when\">{_html(_when(e))}</div>"
+                        f"{tag}<div class=\"what\">{_html(e.description.splitlines()[0])}</div></li>")
+        if not rows:
+            rows.append('<li class="none">Nothing planned so far.</li>')
+        note = ""
         if works_until < nxt:
-            lines.append(f"\nTfL lists engineering works up to {works_until.astimezone(LONDON):%d %b}, "
-                         "so more may be added later.")
-        out.append(Event(f"summary-{y}{m:02d}@tube-calendar", first, first + timedelta(days=1),
-                         f"📋 Central line {label}: {headline}", "\n".join(lines) or "Nothing planned.",
-                         "Summary", all_day=True))
-    return out
+            note = (f'<p class="note">TfL lists engineering works up to '
+                    f'{works_until.astimezone(LONDON):%d %b}, so more may be added.</p>')
+        sections.append(
+            f"<section><h2>{first:%B %Y}</h2>"
+            f"<p class=\"count\">{works} closure{'s' if works != 1 else ''} &middot; "
+            f"{strikes} strike{'s' if strikes != 1 else ''}</p>"
+            f"<ul>{''.join(rows)}</ul>{note}</section>")
+    updated = now.astimezone(LONDON)
+    return f"""<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Central line: works and strikes</title>
+<style>
+ body{{font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:720px;margin:0 auto;padding:16px;color:#1d1d1f;background:#fafafa}}
+ h1{{font-size:1.4rem;border-left:6px solid #E32017;padding-left:10px}}
+ h2{{margin:28px 0 2px;font-size:1.2rem}}
+ .count{{margin:0 0 10px;color:#666}}
+ ul{{list-style:none;padding:0;margin:0}}
+ li{{background:#fff;border:1px solid #e5e5e5;border-radius:8px;padding:10px 12px;margin:8px 0}}
+ li.s{{border-left:4px solid #c62828}} li.w{{border-left:4px solid #f9a825}}
+ .when{{font-weight:600}} .what{{margin-top:4px;color:#333;font-size:.95rem}}
+ .tag{{display:inline-block;font-size:.75rem;font-weight:600;padding:1px 8px;border-radius:10px;margin-top:4px}}
+ .strike{{background:#fdecea;color:#c62828}} .works{{background:#fff8e1;color:#8d6e00}}
+ .note,.foot{{color:#777;font-size:.85rem}} li.none{{color:#777}}
+</style></head><body>
+<h1>Central line: engineering works and Tube strikes</h1>
+{''.join(sections)}
+<p class="foot">Updated {updated:%a %d %b %Y, %H:%M}. Data from TfL plus announced strikes. Check tfl.gov.uk before travelling.</p>
+</body></html>
+"""
 
 
 # ------------------------------------------------------------- iCalendar
@@ -253,9 +273,9 @@ def main(argv: list[str] | None = None) -> int:
                                events_from_strikes_file(args.strikes))
               if e.end >= cutoff]
     works_until = now + timedelta(days=args.days)
-    events = sorted(events + month_summaries(events, now, works_until), key=lambda e: e.start)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(to_ics(events, args.name, now), encoding="utf-8", newline="")
+    (args.out.parent / "index.html").write_text(summary_html(events, now, works_until), encoding="utf-8")
     print(f"Wrote {len(events)} events to {args.out}")
     for e in events:
         print(f"  {e.start.astimezone(LONDON):%a %d %b %H:%M}  {e.category:17} {e.summary}")

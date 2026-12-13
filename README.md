@@ -27,6 +27,10 @@ Edit `strikes.json` on GitHub (pencil icon) and commit. Times are London time.
 
 If TfL also lists a strike in its API, the manual entry is dropped automatically, so there are no duplicates.
 
+## Summary page
+
+`https://<your-username>.github.io/tube-calendar/` lists this month and next in date order. It is rebuilt with the calendar.
+
 ## Keeping the schedule running
 
 GitHub pauses scheduled jobs in public repos after 60 days without commits.
