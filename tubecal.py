@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """Build an iCalendar feed of Tube engineering works and strikes.
 
-Sources:
-  1. TfL Unified API: planned closures and other disruptions for the chosen
-     lines over the next N days (TfL also posts strikes here, usually a few
-     days before they happen).
-  2. strikes.json: strikes announced further ahead, maintained by hand.
+Source: TfL Unified API, which lists planned closures and strikes for the
+chosen lines over the next N days. TfL posts strikes a few weeks ahead and
+removes them if they are called off, so the feed follows automatically.
 
 No third-party dependencies, so it runs on a bare GitHub Actions runner.
 """
@@ -101,32 +99,6 @@ def events_from_api(payload: list[dict]) -> list[Event]:
     return list(events.values())
 
 
-# ---------------------------------------------------------- manual strikes
-
-def events_from_strikes_file(path: Path) -> list[Event]:
-    if not path.exists():
-        return []
-    out = []
-    for item in json.loads(path.read_text()):
-        if item.get("called_off"):
-            continue
-        start = datetime.fromisoformat(item["start"]).replace(tzinfo=LONDON)
-        end = datetime.fromisoformat(item["end"]).replace(tzinfo=LONDON)
-        title = item.get("title", "Tube strike")
-        desc = item.get("notes", "") + "\nCheck tfl.gov.uk before travelling: strikes are sometimes called off."
-        uid = f"strike-{start:%Y%m%d%H%M}@tube-calendar"
-        out.append(Event(uid, start, end, f"🪧 {title}", desc.strip(), "Strike"))
-    return out
-
-
-def merge(api_events: list[Event], manual: list[Event]) -> list[Event]:
-    """Keep TfL's own strike entries; drop a manual strike if TfL already covers it."""
-    api_strikes = [e for e in api_events if e.category == "Strike"]
-    kept = [m for m in manual
-            if not any(a.start < m.end and m.start < a.end for a in api_strikes)]
-    return sorted(api_events + kept, key=lambda e: e.start)
-
-
 # ---------------------------------------------------------- month summary
 
 def _when(e: Event) -> str:
@@ -192,7 +164,7 @@ def summary_html(events: list[Event], now: datetime, works_until: datetime) -> s
 </style></head><body>
 <h1>Central line: engineering works and Tube strikes</h1>
 {''.join(sections)}
-<p class="foot">Updated {updated:%a %d %b %Y, %H:%M}. Data from TfL plus announced strikes. Check tfl.gov.uk before travelling.</p>
+<p class="foot">Updated {updated:%a %d %b %Y, %H:%M}. Data from TfL. Check tfl.gov.uk before travelling.</p>
 </body></html>
 """
 
@@ -253,7 +225,6 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--lines", default=os.environ.get("TUBE_LINES", "central"))
     ap.add_argument("--days", type=int, default=60)
-    ap.add_argument("--strikes", type=Path, default=Path("strikes.json"))
     ap.add_argument("--out", type=Path, default=Path("public/tube.ics"))
     ap.add_argument("--name", default="Tube: Central line works + strikes")
     ap.add_argument("--from-file", type=Path, help="use a saved API response (testing)")
@@ -269,9 +240,8 @@ def main(argv: list[str] | None = None) -> int:
                                     os.environ.get("TFL_APP_KEY"))
 
     cutoff = now - timedelta(days=7)
-    events = [e for e in merge(events_from_api(payload),
-                               events_from_strikes_file(args.strikes))
-              if e.end >= cutoff]
+    events = sorted((e for e in events_from_api(payload) if e.end >= cutoff),
+                    key=lambda e: e.start)
     works_until = now + timedelta(days=args.days)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(to_ics(events, args.name, now), encoding="utf-8", newline="")
